@@ -6,6 +6,7 @@
 		splitEveryN,
 		parsePageInput,
 		downloadBlob,
+		downloadZip,
 		formatSize
 	} from '$lib/pdf';
 
@@ -89,10 +90,9 @@
 		downloadBlob(f.data, f.name);
 	}
 
-	function downloadAll() {
-		for (const f of resultFiles) {
-			downloadBlob(f.data, f.name);
-		}
+	async function downloadAll() {
+		if (!file) return;
+		await downloadZip(resultFiles, `${file.name.replace(/\.pdf$/i, '')}_split.zip`);
 	}
 </script>
 
@@ -230,7 +230,7 @@
 						</li>
 					{/each}
 				</ul>
-				<button class="btn-download" onclick={downloadAll}>Download All</button>
+				<button class="btn-download" onclick={downloadAll}>Download All as ZIP</button>
 			{/if}
 		{:else}
 			<div class="alert-error">{result.message}</div>

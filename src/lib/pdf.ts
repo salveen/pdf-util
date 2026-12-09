@@ -1,4 +1,6 @@
 import { PDFDocument, type LoadOptions } from 'pdf-lib';
+import { uniqueNames } from './batch';
+import { createZip, type ZipEntry } from './zip';
 
 export const LOCKED_PDF_MESSAGE =
 	"This PDF is locked with a password or against editing, so it can't be opened here. Open it in your PDF viewer, save or print a copy without the lock, and use that copy.";
@@ -134,25 +136,26 @@ export function parsePageInput(input: string, maxPage: number): number[] {
 	return unique;
 }
 
-export function downloadBlob(data: Uint8Array, filename: string) {
-	const blob = new Blob([data as BlobPart], { type: 'application/pdf' });
+export function downloadBlob(data: Uint8Array, filename: string, mime = 'application/pdf') {
+	const blob = new Blob([data as BlobPart], { type: mime });
 	const url = URL.createObjectURL(blob);
 	const a = document.createElement('a');
 	a.href = url;
 	a.download = filename;
 	a.click();
-	URL.revokeObjectURL(url);
+	// Revoking straight after click() can cancel the download in Firefox and Safari, which
+	// start reading the blob only after the click handler returns.
+	setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-export function downloadZip(
-	_files: { name: string; data: Uint8Array }[],
-	_zipName: string
-) {
-	// Minimal ZIP implementation — we avoid a dep for this.
-	// Each file as a separate download instead.
-	for (const f of _files) {
-		downloadBlob(f.data, f.name);
-	}
+/**
+ * Several files as one ZIP download. Browsers block or prompt on a burst of separate
+ * downloads, so anything past the first can silently go missing.
+ */
+export async function downloadZip(files: ZipEntry[], zipName: string): Promise<void> {
+	const names = uniqueNames(files.map((f) => f.name));
+	const zip = await createZip(files.map((f, i) => ({ name: names[i], data: f.data })));
+	downloadBlob(zip, zipName, 'application/zip');
 }
 
 export function formatSize(bytes: number): string {
