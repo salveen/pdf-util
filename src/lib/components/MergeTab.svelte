@@ -60,7 +60,6 @@
 		result = null;
 		resultData = null;
 		try {
-			const name = outputName.endsWith('.pdf') ? outputName : outputName + '.pdf';
 			const data = await mergePdfs(files);
 			resultData = data;
 			result = { success: true, message: `✓ Successfully merged ${files.length} PDFs!` };
