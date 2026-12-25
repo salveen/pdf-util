@@ -10,9 +10,8 @@
 		roll?: number;
 		shares?: number[];
 		pieces?: Slice[];
-		rise?: number;
 	};
-	let { width, height, word = 'PDF', into = '', roll = 0, shares, pieces, rise = 0 }: Props = $props();
+	let { width, height, word = 'PDF', into = '', roll = 0, shares, pieces }: Props = $props();
 	const id = $props.id();
 
 	const turned = $derived(Boolean(into) && Math.abs(roll - 1) < 0.002);
@@ -47,8 +46,8 @@
 	{:else if pieces}
 		<defs><path id="{id}-word" d={path} /></defs>
 		{#each pieces as piece, i (i)}
-			<clipPath id="{id}-{i}"><rect x={piece.from} y={-height} width={Math.max(0, piece.to - piece.from + (pieces[i + 1]?.shift === piece.shift ? 0.4 : 0))} height={height * 3} /></clipPath>
-			<g transform="translate({piece.shift} {-piece.rise * rise})" opacity={piece.fade}>
+			<clipPath id="{id}-{i}"><rect x={piece.from} y={-height} width={Math.max(0, piece.to - piece.from)} height={height * 3} /></clipPath>
+			<g transform="translate({piece.shift} {-piece.rise})">
 				<use href="#{id}-word" clip-path="url(#{id}-{i})" />
 			</g>
 		{/each}

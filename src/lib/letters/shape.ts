@@ -1,6 +1,6 @@
 import { OUTLINES } from './outlines';
 
-export type Slice = { from: number; to: number; shift: number; rise: number; fade: number };
+export type Slice = { from: number; to: number; shift: number; rise: number };
 
 export const LETTER_GAP = 0.055;
 
@@ -46,42 +46,10 @@ export function letterWidths(word: string, width: number, height: number, shares
 	return widths;
 }
 
-/** Where the straight upright strokes of a letter end, as shares of its width. */
-function strokeEnds(letter: string, stretch: number): number[] {
-	const { ops, narrow, wide } = OUTLINES[letter];
-	const across = narrow.width + (wide.width - narrow.width) * stretch;
-	const ends = new Set<number>();
-	let at = 0;
-	for (const op of ops) {
-		const upright = op === 'L' && narrow.at[at] === narrow.at[at - 2] && wide.at[at] === wide.at[at - 2];
-		if (upright && Math.abs(narrow.at[at + 1] - narrow.at[at - 1]) > 250) {
-			const x = narrow.at[at] + (wide.at[at] - narrow.at[at]) * stretch;
-			if (x > 0 && x < across) ends.add(x / across);
-		}
-		at += POINTS[op] * 2;
-	}
-	return [...ends];
-}
-
-/** Moves a cut that would shave a sliver off a letter to the edge of that stroke or the space beside it. */
-export function cleanCut(cut: number, word: string, width: number, height: number): number {
-	const widths = letterWidths(word, width, height);
-	const gap = LETTER_GAP * height;
-	const sliver = height * 0.07;
-	let left = 0;
-	for (let i = 0; i < widths.length; i++) {
-		const right = left + widths[i];
-		if (i < widths.length - 1 && cut > right - sliver && cut < right + gap + sliver) return right + gap / 2;
-		if (cut > left && cut < right) {
-			const [low, high] = limits(word[i]);
-			const stretch = Math.min(1, Math.max(0, (widths[i] / height - low) / (high - low)));
-			for (const end of strokeEnds(word[i], stretch)) {
-				if (Math.abs(cut - left - end * widths[i]) < sliver * 0.6) return left + end * widths[i];
-			}
-		}
-		left = right + gap;
-	}
-	return cut;
+/** Where to cut PDF in two: through the opening of the D, so it never looks like a gap between two letters. */
+export function middleCut(width: number, height: number): number {
+	const [p, d] = letterWidths('PDF', width, height);
+	return p + LETTER_GAP * height + d / 2;
 }
 
 /** One letter as an SVG path that fills the given box. */

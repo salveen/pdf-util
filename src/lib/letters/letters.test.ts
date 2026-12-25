@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LETTER_GAP, cleanCut, letterPath, letterWidths, wordLimits } from './shape';
+import { LETTER_GAP, letterPath, letterWidths, middleCut, wordLimits } from './shape';
 
 function sum(values: number[]): number {
 	let total = 0;
@@ -35,8 +35,15 @@ test('a letter reaches both sides of its box', () => {
 	}
 });
 
-test('a cut moves only when it would leave a sliver', () => {
-	const [p] = letterWidths('PDF', 1000, 300);
-	assert.equal(cleanCut(p + 3, 'PDF', 1000, 300), p + (LETTER_GAP * 300) / 2);
-	assert.equal(cleanCut(p - 60, 'PDF', 1000, 300), p - 60);
+test('the cut goes through the opening of the D, however wide the word is', () => {
+	for (const ratio of [1.8, 2.1, 2.6, 3.2, 4, 4.6]) {
+		const [p, d] = letterWidths('PDF', ratio * 200, 200);
+		const shapes = letterPath('D', p + LETTER_GAP * 200, 0, d, 200).split('M').slice(1);
+		const cut = middleCut(ratio * 200, 200);
+		assert.equal(shapes.length, 2);
+		for (const shape of shapes) {
+			const across = acrossOf(shape);
+			assert.ok(cut > Math.min(...across) + 3 && cut < Math.max(...across) - 3, `${ratio}: ${cut}`);
+		}
+	}
 });
