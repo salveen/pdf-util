@@ -9,7 +9,8 @@ import {
 	openPdf,
 	parsePageInput,
 	splitByRange,
-	splitEveryN
+	splitEveryN,
+	splitIntoParts
 } from './pdf';
 
 async function pdfFile(pages: number, fileName = 'doc.pdf'): Promise<File> {
@@ -62,6 +63,21 @@ describe('splitting', () => {
 		for (const n of [0, -1, 1.5, Number.NaN, null as unknown as number]) {
 			await assert.rejects(splitEveryN(file, n), /whole number, 1 or more/);
 		}
+	});
+
+	test('cuts a file into parts wherever the cuts fall', async () => {
+		const parts = await splitIntoParts(await pdfFile(6, 'lease.pdf'), [
+			{ from: 1, to: 2 },
+			{ from: 3, to: 5 },
+			{ from: 6, to: 6 }
+		]);
+		assert.deepEqual(
+			parts.map((part) => part.name),
+			['lease_part1.pdf', 'lease_part2.pdf', 'lease_part3.pdf']
+		);
+		assert.deepEqual(await widths(parts[0].data), [0, 1]);
+		assert.deepEqual(await widths(parts[1].data), [2, 3, 4]);
+		assert.deepEqual(await widths(parts[2].data), [5]);
 	});
 });
 
