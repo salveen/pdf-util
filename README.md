@@ -12,7 +12,9 @@ Everything runs in your browser. Nothing is sent to a server. Works in airplane 
 
 ## Tech stack
 
-**SvelteKit + TypeScript**. PDF processing is done entirely client-side using [pdf-lib](https://pdf-lib.js.org/) — no backend, no server, no file uploads.
+**SvelteKit + TypeScript**. PDF processing is done entirely client-side using [pdf-lib](https://pdf-lib.js.org/), with [pdf.js](https://mozilla.github.io/pdf.js/) reading text out of PDFs for the PDF → Word converter — no backend, no server, no file uploads.
+
+Word → PDF embeds [Noto Sans Georgian](https://fonts.google.com/noto/specimen/Noto+Sans+Georgian) (OFL) for Georgian and [DejaVu Sans](https://dejavu-fonts.github.io/) for Cyrillic, Greek and Latin Extended. Both live in [src/lib/fonts/](src/lib/fonts/) with their licences and are fetched only when a document actually contains those scripts.
 
 ## Run locally
 

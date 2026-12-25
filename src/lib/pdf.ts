@@ -83,6 +83,25 @@ export async function extractPages(
 	return out.save();
 }
 
+/** Cuts one PDF into several, reading the source only once. */
+export async function splitIntoParts(
+	file: File,
+	parts: { from: number; to: number }[]
+): Promise<{ name: string; data: Uint8Array }[]> {
+	const src = await openPdf(new Uint8Array(await file.arrayBuffer()));
+	const baseName = file.name.replace(/\.pdf$/i, '');
+	const results: { name: string; data: Uint8Array }[] = [];
+	for (const { from, to } of parts) {
+		const out = await PDFDocument.create();
+		const indices: number[] = [];
+		for (let page = from; page <= to; page++) indices.push(page - 1);
+		const pages = await out.copyPages(src, indices);
+		for (const page of pages) out.addPage(page);
+		results.push({ name: `${baseName}_part${results.length + 1}.pdf`, data: await out.save() });
+	}
+	return results;
+}
+
 export async function splitEveryN(
 	file: File,
 	n: number
