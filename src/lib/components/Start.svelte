@@ -3,14 +3,20 @@
 	import { Spring } from 'svelte/motion';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { TOOLS, type Tool } from '$lib/desk.svelte';
-	import { cleanCut, type Slice } from '$lib/letters/shape';
+	import { middleCut, type Slice } from '$lib/letters/shape';
 	import { FINE, clamp, follow, mix, still } from '$lib/motion';
 	import Letters from './Letters.svelte';
 
 	let { from, dropping }: { from: Tool | null; dropping: Tool | null | undefined } = $props();
 
 	type Box = { x: number; y: number; w: number; h: number };
-	type Word = Box & { roll: number; pieces?: Slice[] };
+	type Word = Box & { text: string; pieces?: Slice[] };
+	type Picture = { words: Word[]; track?: Box; sign?: Box & { path: string } };
+
+	const WIDEST = 4.6;
+	const LEAST: Record<Tool, number> = { merge: 3.7, split: 2.1, compress: 2.5, convert: 3.7 };
+	const PLUS = 'M22 18H42V40H64V60H42V82H22V60H0V40H22Z';
+	const ARROWS = 'M0 14H36V0L64 23L36 46V32H0ZM64 68H28V54L0 77L28 100V86H64Z';
 
 	const came = untrack(() => TOOLS.findIndex((tool) => tool.id === from));
 	let width = $state(0);
@@ -19,7 +25,6 @@
 	let playing = $state(true);
 	let opening = $state(came);
 	const act = new Spring(TOOLS.map((_, i) => (i === Math.max(0, came) ? 1 : 0)), { ...FINE, stiffness: 0.09, damping: 0.6 });
-	const aim = new Spring(0.5, { ...FINE, stiffness: 0.1, damping: 0.75 });
 	const open = new Spring(came < 0 ? 0 : 1, { ...FINE, stiffness: 0.12, damping: 0.95 });
 
 	const touch = new MediaQuery('any-pointer: coarse');
@@ -48,47 +53,52 @@
 	function area(i: number): Box {
 		if (stacked) return { x: 16, y: 74, w: width - 32, h: Math.max(0, heights[i] - 88) };
 		const left = clamp(width * 0.27, 284, 420);
-		return { x: left, y: 18, w: width - left - 28, h: Math.max(0, heights[i] - 36) };
+		return { x: left, y: 18, w: Math.max(0, width - left - 28), h: Math.max(0, heights[i] - 36) };
 	}
 
-	function words(tool: Tool, i: number, room: Box): { words: Word[]; track: number } {
+	/** Where the picture of a band goes. It grows with the band, but never gets too narrow to read. */
+	function frame(tool: Tool, i: number): Box {
+		const room = area(i);
 		const k = act.current[i];
 		const low = stacked ? room.h * 0.6 : rest - 36;
-		const h = stacked ? mix(low, room.h, k) : room.h;
-		const y = room.y + room.h - h;
-		const own = low * 2.9;
-		const right = room.x + room.w;
-		const grow = (x: number, w: number): Word => ({ x: mix(x, room.x, k), y, w: mix(w, room.w, k), h, roll: 0 });
-		if (tool === 'merge') {
-			const each = low * 2.05;
-			return { words: [grow(right - each * 2 - low * 0.42, each), grow(right - each, each)], track: 0 };
-		}
+		const tall = stacked ? mix(low, room.h, k) : room.h;
+		const w = mix(Math.min(low * WIDEST, room.w), room.w, k);
+		const h = Math.min(tall, w / LEAST[tool]);
+		return { x: room.x + room.w - w, y: room.y + room.h - (tall + h) / 2, w, h };
+	}
+
+	/** Shows what a tool does, wherever the pointer is: two PDFs joined, one cut, one squeezed, PDF and DOC swapped. */
+	function picture(tool: Tool, box: Box): Picture {
+		const { x, y, w, h } = box;
 		if (tool === 'split') {
-			const gap = (stacked ? 22 : 52) * k;
-			const word = grow(right - own, own);
-			const w = Math.max(0, word.w - gap);
-			const cut = cleanCut(clamp(aim.current, 0.14, 0.86) * w, 'PDF', w, h);
+			const gap = h * 0.24;
+			const rise = Math.min(h * 0.045, 12);
+			const word = { text: 'PDF', x, y: y + rise, w: w - gap, h: h - rise * 2 };
+			const cut = middleCut(word.w, word.h);
 			const pieces = [
-				{ from: 0, to: cut, shift: 0, rise: k, fade: 1 },
-				{ from: cut, to: w, shift: gap, rise: -k, fade: 1 }
+				{ from: 0, to: cut, shift: 0, rise },
+				{ from: cut, to: word.w, shift: gap, rise: -rise }
 			];
-			return { words: [{ ...word, w, pieces }], track: 0 };
+			return { words: [{ ...word, pieces }] };
 		}
 		if (tool === 'compress') {
-			const loose = low * 3.7;
-			const w = mix(loose, room.w * mix(0.32, 1, clamp(aim.current)), k);
-			return { words: [{ x: mix(right - loose, room.x, k), y, w, h, roll: 0 }], track: clamp(k) };
+			const small = Math.max(w * 0.42, h * 1.45);
+			return { words: [{ ...box, text: 'PDF', x: x + (w - small) / 2, w: small }], track: box };
 		}
-		return { words: [{ ...grow(right - own, own), roll: clamp(k, 0, 1.02) }], track: 0 };
+		const each = (w - h * 0.78) / 2;
+		return {
+			words: [
+				{ ...box, text: 'PDF', w: each },
+				{ ...box, text: tool === 'merge' ? 'PDF' : 'DOC', x: x + w - each, w: each }
+			],
+			sign: { path: tool === 'merge' ? PLUS : ARROWS, x: x + w / 2 - h * 0.256, y: y + h * 0.1, w: h * 0.512, h: h * 0.8 }
+		};
 	}
 
 	function point(event: PointerEvent, i: number) {
 		if (event.pointerType !== 'mouse') return;
 		playing = false;
 		hot = i;
-		const room = area(i);
-		const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
-		follow(aim, (event.clientX - box.left - room.x) / room.w);
 	}
 
 	function go(event: MouseEvent, i: number) {
@@ -107,18 +117,9 @@
 				if (open.target === 0) opening = -1;
 			});
 		}
-		const swing: Record<number, [number, number]> = { 1: [0.34, 0.66], 2: [0.95, 0.12] };
-		let beat = 0;
 		const timer = setInterval(() => {
-			if (!playing || document.hidden || still() || dropping) return;
-			beat += 1;
-			const path = swing[hot];
-			if (beat % 2) follow(aim, path ? path[1] : 0.5);
-			else {
-				hot = (hot + 1) % 4;
-				follow(aim, swing[hot]?.[0] ?? 0.5);
-			}
-		}, 1300);
+			if (playing && !document.hidden && !still() && !dropping) hot = (hot + 1) % 4;
+		}, 2600);
 		return () => clearInterval(timer);
 	});
 </script>
@@ -137,14 +138,16 @@
 			<span class="name">{tool.name}</span>
 			<span class="does" style:opacity={clamp((heights[i] - (tight ? 60 : 96)) / 10)}>{dropping === tool.id ? 'Drop it here' : tool.does}</span>
 			{#if width}
-				{@const room = area(i)}
-				{@const scene = words(tool.id, i, room)}
-				{#if scene.track}<span class="track" style:left="{room.x}px" style:top="{room.y}px" style:width="{room.w}px" style:height="{room.h}px" style:opacity={scene.track * 0.14}></span>{/if}
-				{#each scene.words as word, n (n)}
+				{@const { words, track, sign } = picture(tool.id, frame(tool.id, i))}
+				{#if track}<span class="track" style:left="{track.x}px" style:top="{track.y}px" style:width="{track.w}px" style:height="{track.h}px"></span>{/if}
+				{#each words as word, n (n)}
 					<span class="word" style:transform="translate({word.x}px, {word.y}px)">
-						<Letters width={word.w} height={word.h} into={tool.id === 'convert' ? 'DOC' : ''} roll={word.roll} pieces={word.pieces} rise={stacked ? 4 : 9} />
+						<Letters word={word.text} width={word.w} height={word.h} pieces={word.pieces} />
 					</span>
 				{/each}
+				{#if sign}
+					<svg class="sign" viewBox="0 0 64 100" style:left="{sign.x}px" style:top="{sign.y}px" style:width="{sign.w}px" style:height="{sign.h}px" aria-hidden="true"><path d={sign.path} /></svg>
+				{/if}
 			{/if}
 		</a>
 	{/each}
@@ -188,11 +191,18 @@
 	.word,
 	.track {
 		position: absolute;
+	}
+	.word {
 		top: 0;
 		left: 0;
 	}
 	.track {
 		background: var(--black);
+		opacity: 0.14;
+	}
+	.sign {
+		position: absolute;
+		fill: currentColor;
 	}
 	.tight .name {
 		top: 12px;
